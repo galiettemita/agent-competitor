@@ -1,0 +1,154 @@
+// Launch Radar — data model
+// Shared by the Next.js web app and the worker.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── Discoveries ────────────────────────────────────────────────
+// A company/product that matches the personal-AI-assistant ICP,
+// surfaced by the classifier from a Sequentum scrape.
+
+enum DiscoveryStatus {
+  NEW
+  REVIEWED
+  ARCHIVED
+}
+
+// Coarse buckets aligned to the ICP (see packages/shared/src/icp.ts).
+enum DiscoveryCategory {
+  MESSAGING_ASSISTANT // talk to it via iMessage/WhatsApp/SMS/Telegram
+  ACTION_AGENT // books flights, orders food/uber eats, reservations
+  MEMORY_PERSONALIZATION // remembers prefs/schedule/favorite orders
+  PERSONAL_DATA_INTEGRATED // email/contacts/calendar access
+  GENERAL_PERSONAL_ASSISTANT // broad autonomous personal assistant
+  OTHER
+}
+
+model Discovery {
+  id          String            @id @default(cuid())
+  companyName String
+  productName String?
+  description String
+  category    DiscoveryCategory @default(OTHER)
+  source      String // producthunt | hackernews | techcrunch | x | linkedin | instagram | other
+  sourceUrl   String
+  launchedAt  DateTime?
+  discoveredAt DateTime         @default(now())
+  tags        String[]          @default([])
+  confidence  Float             @default(0)
+  status      DiscoveryStatus   @default(NEW)
+  raw         Json?
+  dedupeKey   String            @unique
+
+  scrapeRunId String?
+  scrapeRun   ScrapeRun? @relation(fields: [scrapeRunId], references: [id], onDelete: SetNull)
+
+  @@index([discoveredAt])
+  @@index([status])
+  @@index([category])
+  @@index([source])
+}
+
+// ── Scrape runs ───────────────────────────────────────────────
+// One row per agent invocation per polling cycle. Drives /runs.
+
+enum RunStatus {
+  RUNNING
+  SUCCESS
+  ERROR
+}
+
+model ScrapeRun {
+  id                 String      @id @default(cuid())
+  sequentumAgentId   String
+  sequentumAgentName String?
+  sequentumRunId     String?
+  startedAt          DateTime    @default(now())
+  finishedAt         DateTime?
+  status             RunStatus   @default(RUNNING)
+  itemsFound         Int         @default(0)
+  newItems           Int         @default(0)
+  error              String?
+  summary            String?
+  discoveries        Discovery[]
+
+  @@index([startedAt])
+  @@index([sequentumAgentId])
+}
+
+// ── Polled agents ─────────────────────────────────────────────
+// Which Sequentum agents the worker drives. Seeded from MCP list_agents,
+// toggled from /settings.
+
+model PolledAgent {
+  id               String    @id @default(cuid())
+  sequentumAgentId String    @unique
+  name             String
+  sourceLabel      String // producthunt | hackernews | ...
+  enabled          Boolean   @default(true)
+  lastPolledAt     DateTime?
+  createdAt        DateTime  @default(now())
+}
+
+// ── App settings (single row) ─────────────────────────────────
+model AppSetting {
+  id                  Int     @id @default(1)
+  pollCron            String  @default("*/20 * * * *")
+  confidenceThreshold Float   @default(0.6)
+  classifierPrompt    String?
+  // When true, the worker skips scheduled cycles and refuses manual triggers.
+  // Toggled from the dashboard's Pause/Resume control.
+  paused              Boolean @default(false)
+  updatedAt           DateTime @updatedAt
+}
+
+// ── Auth.js (NextAuth v5) Prisma adapter tables ───────────────
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  accounts      Account[]
+  sessions      Session[]
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+}

@@ -1,0 +1,38 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# env / secrets — NEVER commit
+.env
+.env.local
+.env.*.local
+*.pem
+
+# next
+.next/
+out/
+next-env.d.ts
+
+# build output
+dist/
+build/
+
+# prisma
+packages/shared/prisma/migrations/dev.db*
+
+# logs
+*.log
+npm-debug.log*
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# misc
+coverage/
+.turbo/
+
+# prisma engine copy for Next.js dev
+apps/web/.prisma/
